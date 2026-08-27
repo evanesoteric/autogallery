@@ -1,0 +1,6 @@
+The Kitchen
+
+Eight months, two contractors, and one load-bearing surprise.
+
+This text comes from _about.txt inside the folder. The first line is the
+title; everything after it appears above the pictures. The file is optional.

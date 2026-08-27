@@ -1,0 +1,4 @@
+thumbs/*
+dimensions.json
+!.gitignore
+!.htaccess

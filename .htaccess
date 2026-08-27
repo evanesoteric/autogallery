@@ -1,0 +1,53 @@
+# autogallery — pretty URLs and hardening.
+#
+# If your links 404 after uploading, your host may not allow rewriting.
+# Set 'pretty_urls' => false in config.php and everything works without this file.
+
+# Don't list directory contents.
+Options -Indexes
+
+# Don't hand out PHP config or the file that could contain secrets one day.
+# (config.php also refuses to run when requested directly, but this stops it
+# being served as text if PHP is ever misconfigured.)
+<FilesMatch "^(config)\.php$">
+    Require all denied
+</FilesMatch>
+
+# Never serve dotfiles or the album metadata files that live beside pictures.
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+<FilesMatch "^_about\.txt$">
+    Require all denied
+</FilesMatch>
+
+# A gallery album is a real folder on disk (gallery/kitchen/), so a request for
+# /gallery/kitchen would normally trigger mod_dir's automatic 301 redirect to
+# add a trailing slash, and then hit "no directory listing" -> 403. We don't
+# want either: the URL is a page, not a folder to browse. Turning DirectorySlash
+# off stops the redirect so the rewrite below can hand the path to index.php.
+<IfModule mod_dir.c>
+    DirectorySlash Off
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Serve real files on disk directly (assets, thumb.php, check.php).
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+
+    # Everything else -- including paths that happen to match a gallery folder --
+    # is a page, handled by index.php.
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+# --- nginx users ---------------------------------------------------------
+# .htaccess is ignored by nginx. Add this to your server block instead:
+#
+#   location / { try_files $uri /index.php?$query_string; }   # note: no $uri/
+#   location ~ /\.            { deny all; }
+#   location ~ /_about\.txt$  { deny all; }
+#   location ~ /config\.php$  { deny all; }
+#
+# Or just set 'pretty_urls' => false and only the deny rules matter.

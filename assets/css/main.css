@@ -1,0 +1,602 @@
+/* ==========================================================================
+   autogallery
+   The chrome speaks in filesystem paths, because the filesystem is the
+   interface: the owner makes a folder, and the folder becomes a page.
+   Photographs supply all the colour; everything else stays achromatic.
+
+   --accent, --paper and --ink are injected from config.toml. Every other
+   colour is mixed from those three, so changing one line in config.toml
+   re-tones the whole site.
+   ========================================================================== */
+
+:root {
+  /* Fallbacks. config.toml overrides these in a <style> block in <head>. */
+  --accent: #1f4a7a;
+  --paper: #e8e9e9;
+  --ink: #15181b;
+
+  --dim: color-mix(in oklab, var(--ink) 48%, var(--paper));
+  --rule: color-mix(in oklab, var(--ink) 16%, var(--paper));
+  --rule-strong: color-mix(in oklab, var(--ink) 30%, var(--paper));
+  --surface: color-mix(in oklab, var(--paper) 88%, white);
+  --sunk: color-mix(in oklab, var(--paper) 92%, var(--ink));
+  --accent-soft: color-mix(in oklab, var(--accent) 12%, var(--paper));
+
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+          "Liberation Mono", "Courier New", monospace;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua",
+           "Source Serif 4", Georgia, serif;
+
+  --step--1: 0.78rem;
+  --step-0: 0.95rem;
+  --step-1: 1.1rem;
+  --step-2: clamp(1.35rem, 1rem + 1.6vw, 2rem);
+  --step-3: clamp(2rem, 1.1rem + 5vw, 3.75rem);
+
+  --s1: 0.5rem;
+  --s2: 1rem;
+  --s3: 1.5rem;
+  --s4: 2.5rem;
+  --s5: 4rem;
+  --s6: 6rem;
+
+  --gutter: clamp(1rem, 4vw, 3rem);
+  --measure: 34rem;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: var(--step-0);
+  line-height: 1.5;
+  font-variant-ligatures: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+img { max-width: 100%; height: auto; display: block; }
+
+a { color: var(--accent); }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.skip {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background: var(--ink);
+  color: var(--paper);
+  padding: var(--s1) var(--s2);
+  z-index: 100;
+}
+.skip:focus {
+  left: var(--s2);
+  top: var(--s2);
+}
+
+/* --------------------------------------------------------------------------
+   Masthead
+   -------------------------------------------------------------------------- */
+
+.masthead {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+  padding: var(--s3) var(--gutter) 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s2) var(--s4);
+}
+
+.wordmark {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+  padding-bottom: var(--s3);
+  flex: 0 1 auto;
+}
+
+.wordmark-text {
+  display: block;
+  font-family: var(--mono);
+  font-size: var(--step-2);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+
+.wordmark-image {
+  max-height: 2.5rem;
+  width: auto;
+}
+
+.wordmark-tagline {
+  display: block;
+  margin-top: 0.45rem;
+  font-size: 0.66rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+/* Nav: a row of paths. Scrolls sideways on narrow screens rather than
+   hiding behind a hamburger — with a handful of albums, seeing them all
+   beats tapping to find out what exists. */
+.nav {
+  flex: 1 1 20rem;
+  min-width: 0;
+  align-self: flex-end;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
+}
+
+.nav-list {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-item { flex: 0 0 auto; }
+
+.nav-link {
+  display: block;
+  padding-bottom: calc(var(--s3) - 3px);
+  border-bottom: 3px solid transparent;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: var(--step--1);
+  white-space: nowrap;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.nav-link:hover { color: var(--accent); }
+.nav-link:hover .nav-prefix { color: var(--accent); }
+
+.nav-link.is-active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.nav-link.is-active .nav-prefix { color: var(--accent); }
+
+/* The dimmed directory prefix is the signature move: it shows the visitor
+   exactly where they are in the tree without a breadcrumb. */
+.nav-prefix {
+  color: var(--dim);
+  transition: color 120ms ease;
+}
+
+@media (min-width: 60rem) {
+  .nav-list { flex-wrap: wrap; }
+  .nav { overflow-x: visible; }
+}
+
+/* --------------------------------------------------------------------------
+   Layout
+   -------------------------------------------------------------------------- */
+
+.wrap {
+  max-width: 96rem;
+  margin: 0 auto;
+  padding: var(--s5) var(--gutter) var(--s6);
+}
+
+.page-head { margin-bottom: var(--s4); }
+
+.page-head--home { margin-bottom: var(--s5); }
+
+.page-title {
+  margin: 0;
+  font-size: var(--step-3);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 0.95;
+}
+
+.page-lede {
+  margin: var(--s3) 0 0;
+  max-width: var(--measure);
+  font-family: var(--serif);
+  font-size: var(--step-1);
+  line-height: 1.55;
+  color: var(--dim);
+}
+
+.prose {
+  max-width: var(--measure);
+  margin: 0 0 var(--s4);
+  font-family: var(--serif);
+  font-size: var(--step-1);
+  line-height: 1.6;
+}
+
+.prose p { margin: 0 0 var(--s2); }
+
+.empty {
+  max-width: var(--measure);
+  padding: var(--s3);
+  border: 1px dashed var(--rule-strong);
+  color: var(--dim);
+  font-size: var(--step--1);
+  line-height: 1.7;
+}
+
+.empty code {
+  color: var(--ink);
+  background: var(--sunk);
+  padding: 0.1em 0.35em;
+}
+
+/* --------------------------------------------------------------------------
+   Album head
+   -------------------------------------------------------------------------- */
+
+.album-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding-bottom: var(--s2);
+  margin-bottom: var(--s4);
+  border-bottom: 1px solid var(--rule);
+}
+
+.album-title {
+  margin: 0;
+  font-size: var(--step-3);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 0.95;
+  word-break: break-word;
+}
+
+.album-title-prefix { color: var(--dim); }
+
+.album-count {
+  margin: 0;
+  font-size: 0.66rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+/* --------------------------------------------------------------------------
+   Masonry
+   CSS columns: no JavaScript, no layout thrash, and the width/height
+   attributes on every image mean nothing shifts while the page loads.
+   -------------------------------------------------------------------------- */
+
+.masonry {
+  column-count: 1;
+  column-gap: var(--s2);
+}
+
+@media (min-width: 34rem)  { .masonry { column-count: 2; } }
+@media (min-width: 58rem)  { .masonry { column-count: 3; } }
+@media (min-width: 82rem)  { .masonry { column-count: 4; } }
+
+.tile {
+  break-inside: avoid;
+  margin: 0 0 var(--s2);
+}
+
+.tile-link {
+  display: block;
+  position: relative;
+  background: var(--sunk);
+  box-shadow: 0 0 0 1px var(--rule);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.tile-link:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0 0 1px var(--rule-strong),
+              0 6px 18px color-mix(in oklab, var(--ink) 18%, transparent);
+}
+
+.tile-link:focus-visible { outline-offset: 4px; }
+
+.tile img { width: 100%; }
+
+/* --------------------------------------------------------------------------
+   Album cards — a contact sheet with a typed label under each frame
+   -------------------------------------------------------------------------- */
+
+.albums {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+}
+
+.album-card-link {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.album-card-link:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0 0 1px var(--rule-strong),
+              0 8px 22px color-mix(in oklab, var(--ink) 18%, transparent);
+}
+
+.album-card-frame {
+  display: block;
+  background: var(--sunk);
+  aspect-ratio: 19 / 14;
+  overflow: hidden;
+}
+
+.album-card-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.album-card-blank {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  font-size: 0.66rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.album-card-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: 0.7rem var(--s2);
+  border-top: 1px solid var(--rule);
+  font-size: var(--step--1);
+}
+
+.album-card-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.album-card-link:hover .album-card-name { color: var(--accent); }
+.album-card-link:hover .nav-prefix { color: var(--accent); }
+
+.album-card-count {
+  flex: 0 0 auto;
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
+   Nested albums
+   -------------------------------------------------------------------------- */
+
+.subalbums {
+  margin-top: var(--s5);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--rule);
+}
+
+.subalbums-heading {
+  margin: 0 0 var(--s2);
+  font-size: 0.66rem;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.subalbums-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+}
+
+.subalbum-link {
+  color: var(--ink);
+  text-decoration: none;
+  font-size: var(--step--1);
+}
+.subalbum-link:hover { color: var(--accent); }
+
+.subalbum-count {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
+   Contact
+   -------------------------------------------------------------------------- */
+
+.contact-details { margin: 0; }
+
+.contact-row {
+  padding: var(--s2) 0;
+  border-top: 1px solid var(--rule);
+}
+
+.contact-row dt {
+  font-size: 0.66rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.contact-row dd {
+  margin: 0.35rem 0 0;
+  font-size: var(--step-0);
+}
+
+/* --------------------------------------------------------------------------
+   Colophon
+   -------------------------------------------------------------------------- */
+
+.colophon {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: var(--s3) var(--gutter);
+  border-top: 1px solid var(--rule);
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.colophon p { margin: 0; }
+
+.colophon-contact a { color: var(--dim); text-decoration: none; }
+.colophon-contact a:hover { color: var(--accent); }
+
+/* --------------------------------------------------------------------------
+   Lightbox
+   -------------------------------------------------------------------------- */
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in oklab, var(--ink) 94%, black);
+  opacity: 0;
+  transition: opacity 160ms ease;
+  /* When closed the element is transparent but still covers the viewport, so
+     it must not intercept clicks meant for the page beneath it. pointer-events
+     isn't animated, so the fade still runs. .is-open turns this back on. */
+  pointer-events: none;
+}
+
+.lightbox.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.lightbox-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--s2);
+}
+
+.lightbox-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.lightbox-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: var(--s2) var(--gutter);
+  color: color-mix(in oklab, var(--paper) 75%, transparent);
+  font-size: var(--step--1);
+}
+
+.lightbox-caption {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lightbox-position {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.1em;
+}
+
+.lightbox-controls {
+  flex: 0 0 auto;
+  display: flex;
+  gap: var(--s1);
+}
+
+.lightbox-button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  background: transparent;
+  border: 1px solid color-mix(in oklab, var(--paper) 30%, transparent);
+  color: var(--paper);
+  font: inherit;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.lightbox-button:hover {
+  background: color-mix(in oklab, var(--paper) 14%, transparent);
+  border-color: color-mix(in oklab, var(--paper) 60%, transparent);
+}
+
+.lightbox-button:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
+}
+
+body.lightbox-open { overflow: hidden; }
+
+/* --------------------------------------------------------------------------
+   Motion preferences
+   -------------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .tile-link:hover,
+  .album-card-link:hover { transform: none; }
+}
+
+/* Screen-reader-only text. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
